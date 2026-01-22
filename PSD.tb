@@ -1,0 +1,138 @@
+module tb_psd_controller;
+
+    // Inputs
+    reg clk;
+    reg rst_n;
+    reg train_present;
+    reg speed_zero;
+    reg aligned;
+    reg psd_ok;
+    reg emergency;
+    reg open_cmd;
+    reg close_cmd;
+
+    // Outputs
+    wire psd_open;
+    wire psd_closed;
+    wire psd_fault;
+
+    // Instantiate DUT
+    psd_controller dut (
+        .clk(clk),
+        .rst_n(rst_n),
+        .train_present(train_present),
+        .speed_zero(speed_zero),
+        .aligned(aligned),
+        .psd_ok(psd_ok),
+        .emergency(emergency),
+        .open_cmd(open_cmd),
+        .close_cmd(close_cmd),
+        .psd_open(psd_open),
+        .psd_closed(psd_closed),
+        .psd_fault(psd_fault)
+    );
+
+    // Clock generation (10ns period)
+    always #5 clk = ~clk;
+
+    // Reset task
+    task reset_dut;
+        begin
+            rst_n = 0;
+            #20;
+            rst_n = 1;
+        end
+    endtask
+
+    // Test case 1: Normal open and close
+    task test_normal_open_close;
+        begin
+            $display("TEST 1: Normal open and close");
+
+            train_present = 1;
+            speed_zero = 1;
+            aligned = 1;
+
+            #10 open_cmd = 1;
+            #10 open_cmd = 0;
+
+            #20;
+            if (psd_open)
+                $display("PASS: PSD opened");
+            else
+                $display("FAIL: PSD did not open");
+
+            #10 close_cmd = 1;
+            #10 close_cmd = 0;
+
+            #20;
+            if (psd_closed)
+                $display("PASS: PSD closed");
+            else
+                $display("FAIL: PSD did not close");
+        end
+    endtask
+
+    // Test case 2: Emergency fault
+    task test_emergency_fault;
+        begin
+            $display("TEST 2: Emergency fault");
+
+            emergency = 1;
+            #20;
+
+            if (psd_fault)
+                $display("PASS: PSD in fault");
+            else
+                $display("FAIL: PSD not in fault");
+
+            emergency = 0;
+        end
+    endtask
+
+    // Test case 3: Misaligned train
+    task test_misaligned_train;
+        begin
+            $display("TEST 3: Misaligned train");
+
+            train_present = 1;
+            speed_zero = 1;
+            aligned = 0;
+
+            open_cmd = 1;
+            #20;
+
+            if (!psd_open)
+                $display("PASS: PSD blocked correctly");
+            else
+                $display("FAIL: PSD opened incorrectly");
+
+            open_cmd = 0;
+        end
+    endtask
+
+    // Main initial block
+    initial begin
+        // Initial values
+        clk = 0;
+        train_present = 0;
+        speed_zero = 0;
+        aligned = 0;
+        psd_ok = 1;
+        emergency = 0;
+        open_cmd = 0;
+        close_cmd = 0;
+
+        reset_dut();
+
+        test_normal_open_close();
+        test_emergency_fault();
+        test_misaligned_train();
+
+        $display("=================================");
+        $display("ALL TESTS COMPLETED");
+        $display("=================================");
+        $finish;
+    end
+
+endmodule
