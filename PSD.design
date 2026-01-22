@@ -1,0 +1,88 @@
+module psd_controller (
+    input  clk,
+    input  rst_n,
+
+    input  train_present,
+    input  speed_zero,
+    input  aligned,
+    input  psd_ok,
+    input  emergency,
+    input  open_cmd,
+    input  close_cmd,
+
+    output reg psd_open,
+    output reg psd_closed,
+    output reg psd_fault
+);
+
+    // State encoding
+    parameter IDLE    = 3'b000;
+    parameter READY   = 3'b001;
+    parameter OPENING = 3'b010;
+    parameter OPEN    = 3'b011;
+    parameter CLOSING = 3'b100;
+    parameter FAULT   = 3'b101;
+
+    reg [2:0] state;
+    reg [2:0] next_state;
+
+    // State register
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n)
+            state <= IDLE;
+        else
+            state <= next_state;
+    end
+
+    // Next state logic
+    always @(*) begin
+        next_state = state;
+        case (state)
+            IDLE: begin
+                if (emergency || !psd_ok)
+                    next_state = FAULT;
+                else if (train_present && speed_zero && aligned)
+                    next_state = READY;
+            end
+
+            READY: begin
+                if (open_cmd)
+                    next_state = OPENING;
+            end
+
+            OPENING: begin
+                next_state = OPEN;
+            end
+
+            OPEN: begin
+                if (close_cmd)
+                    next_state = CLOSING;
+            end
+
+            CLOSING: begin
+                next_state = IDLE;
+            end
+
+            FAULT: begin
+                if (psd_ok && !emergency)
+                    next_state = IDLE;
+            end
+
+            default: next_state = FAULT;
+        endcase
+    end
+
+    // Output logic
+    always @(*) begin
+        psd_open   = 0;
+        psd_closed = 0;
+        psd_fault  = 0;
+
+        case (state)
+            IDLE:  psd_closed = 1;
+            OPEN:  psd_open   = 1;
+            FAULT: psd_fault  = 1;
+        endcase
+    end
+
+endmodule
